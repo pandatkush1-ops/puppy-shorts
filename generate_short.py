@@ -1,9 +1,13 @@
 import asyncio
 import io
+import math
 import os
+import random
+import struct
 import subprocess
 import time
 import urllib.parse
+import wave
 from pathlib import Path
 
 import edge_tts
@@ -11,83 +15,66 @@ import requests
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 VOICE = "hi-IN-MadhurNeural"
-RATE = "+12%"
-PITCH = "-3Hz"
+RATE = "+10%"
+PITCH = "-2Hz"
+
+CHARACTER = (
+    "adorable chibi plush grey-and-white border collie puppy, huge glossy dark brown eyes "
+    "with bright catchlights, rosy pink blushing cheeks, tiny white paws, super fluffy soft fur, "
+    "3D Pixar animation style render, soft cinematic lighting, ultra detailed, sharp focus"
+)
+STYLE = "vertical 9:16 composition, cinematic bokeh background, high detail, no text, no watermark"
 
 STORIES = {
     "space": [
         {
-            "hook": "अकेला पप्पी!",
+            "hook": "मासूम पप्पी अकेला!",
             "title": "Ship me akela puppy — par uski aankhon me kuch chhupa tha 😱 #shorts #puppy",
             "desc": "Space ship me akela puppy... aage kya hua? Part 2 ke liye comment karo! #puppy #space #hindishorts #ai",
             "pinned": "Part 2 chahiye? Comment me likho 'PART 2'!",
             "scenes": [
-                ("स्पेसशिप में ये छोटा पप्पी अकेला रह गया",
-                 "tiny cute brown-and-white puppy in glowing blue astronaut suit and clear helmet standing alone in dark spaceship corridor, red emergency lights flashing, cinematic Pixar 3D, ultra detailed, sharp focus, dramatic lighting, vertical 9:16"),
-                ("अचानक उसे एक चमकती रोशनी दिखी",
-                 "same cute puppy staring at a glowing green alien orb floating inside spaceship, reflection on helmet glass, sci-fi cinematic lighting, Pixar 3D, ultra detailed, sharp, vertical 9:16"),
-                ("उस रोशनी के अंदर कुछ छुपा था",
-                 "cute puppy leaning closer to glowing green orb revealing a tiny alien creature inside, neon green light on puppy face, suspense, Pixar 3D, ultra detailed, vertical 9:16"),
-                ("पप्पी ने धीरे से उसकी तरफ हाथ बढ़ाया",
-                 "close-up cute puppy reaching paw toward glowing alien orb, sparkles floating, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("तभी पीछे से एक अजीब आवाज़ आई",
-                 "cute puppy turning head in fear, shadowy alien figure behind in spaceship corridor, red warning lights, suspense Pixar 3D, ultra detailed, vertical 9:16"),
-                ("उसने मुड़कर देखा तो आँखें फैल गईं",
-                 "cute puppy shocked wide eyes looking at giant alien silhouette behind glass window, neon purple and blue lights, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("सामने एक विशाल एलियन खड़ा था",
-                 "giant mysterious alien standing in front of tiny puppy inside spaceship, dramatic backlight, fog, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("अब क्या होगा? Part 2 के लिए कमेंट करो",
-                 "cute puppy pressing a giant red button as spaceship jumps into glowing warp speed tunnel, dramatic action, Pixar 3D, ultra detailed, vertical 9:16"),
+                ("स्पेसशिप में ये मासूम पप्पी अकेला रह गया...", "__HERO__"),
+                ("अचानक सामने एक चमकती हरी रोशनी आई", "standing in dark futuristic spaceship corridor looking at a glowing green alien orb floating in front of him, red warning lights in background"),
+                ("पप्पी ने डरकर पीछे देखा", "looking back nervously over shoulder at a shadowy silhouette behind spaceship glass window, tense sci-fi atmosphere"),
+                ("रोशनी के अंदर एक छोटा एलियन छुपा था", "curiously peeking into the glowing green orb revealing a tiny cute glowing alien inside, magical sparkles"),
+                ("तभी स्पेसशिप का दरवाज़ा बंद होने लगा", "looking scared as heavy metal spaceship door closes with red alarm lights flashing"),
+                ("पप्पी ने हिम्मत करके एक बटन दबाया", "bravely pressing a big glowing red button on spaceship control panel with tiny paw, sparks and blue light"),
+                ("पूरा स्पेसशिप वार्प स्पीड में चला गया", "holding tight inside spaceship cockpit as stars streak into colorful warp speed tunnel, dramatic lighting"),
+                ("क्या पप्पी घर लौट पाएगा? Part 2 कमेंट करो!", "looking out spaceship window at glowing Earth far away, emotional hopeful big glossy eyes, soft warm light"),
             ],
         },
         {
-            "hook": "रोबोट पप्पी!",
-            "title": "Robot puppy ka space mission — Part 1 😱 #shorts #puppy",
+            "hook": "रोबोट पप्पी की ताकत!",
+            "title": "Robot puppy ki secret power 😱 Part 1 #shorts #puppy",
             "desc": "Robot puppy ka space mission! #puppy #robot #spaceshorts #ai",
             "pinned": "Next part chahiye toh comment karo!",
             "scenes": [
-                ("इस रोबोट पप्पी को स्पेस स्टेशन भेजा गया",
-                 "cute puppy with small metallic robot ears and glowing blue chest light inside futuristic space station, cinematic Pixar 3D, ultra detailed, sharp, vertical 9:16"),
-                ("पर स्टेशन पर कोई और भी था",
-                 "cute robot puppy looking at messy broken control panel with glowing footprints, tense mood, sci-fi cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("तभी अलार्म बज उठा और दरवाज़ा बंद हो गया",
-                 "cute puppy trapped behind closing heavy metal spaceship door, red alarm lights, dramatic action, Pixar 3D, ultra detailed, vertical 9:16"),
-                ("पप्पी अंदर फंस गया",
-                 "cute robot puppy banging on closed metal door inside dark spaceship room, panic, red lights, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("उसने कोने में एक चमकती चीज़ देखी",
-                 "cute robot puppy looking at a glowing secret device in dark corner of spaceship, blue light, suspense Pixar 3D, ultra detailed, vertical 9:16"),
-                ("वो एक खुफिया डिवाइस थी",
-                 "close-up cute robot puppy holding glowing spy device with hologram screen, sci-fi cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("तभी दरवाज़े के बाहर कोई दस्तक देने लगा",
-                 "cute puppy looking at metal door shaking as something knocks from outside, red light, dramatic suspense Pixar 3D, ultra detailed, vertical 9:16"),
-                ("क्या पप्पी बाहर निकल पाएगा? Part 2 कमेंट करो",
-                 "cute robot puppy looking out window at Earth far away, sad big eyes, emotional cinematic space background, Pixar 3D, ultra detailed, vertical 9:16"),
+                ("इस पप्पी के पास एक खास ताकत थी...", "__HERO__"),
+                ("उसके कानों पर चमकता हुआ रोबोट डिवाइस लगा था", "standing in futuristic space station wearing a tiny glowing metallic robot earpiece, blue hologram lights around"),
+                ("तभी स्टेशन में अलार्म बजने लगा", "looking alert as red alarm lights spin inside futuristic space station corridor, light smoke in background"),
+                ("सामने एक बड़ा रोबोट आकर खड़ा हो गया", "looking up bravely at a huge friendly metal robot standing in spaceship hangar, dramatic rim lighting"),
+                ("रोबोट ने पप्पी को एक चमकता क्रिस्टल दिया", "tiny paw receiving a glowing blue crystal from giant robot hand, magical sparkles"),
+                ("तभी पीछे से एक काली परछाई आई", "turning around startled as a dark shadowy figure looms behind in spaceship corridor"),
+                ("पप्पी ने क्रिस्टल को ज़ोर से ऊपर उठाया", "holding glowing blue crystal high with both paws, bright energy shield forming around"),
+                ("क्या रोबोट पप्पी जीत पाएगा? Part 2 कमेंट करो!", "determined cute expression with glowing shield and giant robot behind, epic space background"),
             ],
         },
     ],
     "villa": [
         {
-            "hook": "विला का राज़!",
+            "hook": "विला का रहस्य!",
             "title": "Villa ke andar jo tha... puppy ne dekh liya 😨 #shorts #puppy",
             "desc": "Purane villa ka raaz! #villa #puppy #mystery #hindishorts",
             "pinned": "Villa ke andar kya tha? Guess comment karo!",
             "scenes": [
-                ("इस पुराने विला का दरवाज़ा सालों से बंद था",
-                 "cute puppy standing before huge rusted wooden mansion door in fog, dark mysterious vibe, moonlight, cinematic Pixar 3D, ultra detailed, sharp, vertical 9:16"),
-                ("पर पप्पी के जाते ही दरवाज़ा खुद खुल गया",
-                 "cute puppy looking inside glowing dark villa entrance as huge door opens by itself, orange light inside, suspense Pixar 3D, ultra detailed, vertical 9:16"),
-                ("अंदर अंधेरा था और एक अजीब सी आवाज़",
-                 "cute puppy stepping into dark old villa hallway, shadows on walls, dust in light beams, spooky cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("पप्पी धीरे-धीरे अंदर गया",
-                 "cute puppy walking slowly on old wooden floor of dark mansion, candle light, suspense Pixar 3D, ultra detailed, vertical 9:16"),
-                ("सामने एक पुराना आईना था",
-                 "cute puppy standing before tall old dusty mirror in dark villa room, moonlight, mysterious atmosphere, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("आईने में पप्पी के पीछे कोई खड़ा था",
-                 "cute puppy looking in mirror reflection showing dark silhouette standing behind puppy, spooky, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("पप्पी ने पलटकर देखा",
-                 "cute puppy turning around fast in fear in dark villa room, shadow figure fading, dramatic lighting, Pixar 3D, ultra detailed, vertical 9:16"),
-                ("वहाँ कौन था? Part 2 कमेंट करो",
-                 "cute puppy shocked looking at glowing secret staircase behind mirror, dramatic mystery lighting, Pixar 3D, ultra detailed, vertical 9:16"),
+                ("इस पुराने विला में कुछ छुपा था...", "__HERO__"),
+                ("ये मासूम पप्पी विला के बाहर अकेला खड़ा था", "standing in front of a huge old mysterious wooden mansion gate at dusk, fog around, warm window glow"),
+                ("दरवाज़ा अपने आप धीरे से खुल गया", "looking curious as giant wooden mansion door slowly opens by itself, golden light spilling out"),
+                ("अंदर एक पुराना कमरा और चमकता आईना था", "standing inside dusty old villa room looking at a large antique glowing mirror"),
+                ("आईने में पप्पी के पीछे कोई खड़ा दिखा", "looking into mirror reflection where a mysterious friendly shadow stands behind him"),
+                ("पप्पी ने पलटकर देखा तो कमरा खाली था", "turning around quickly looking confused in empty dusty room with floating dust particles"),
+                ("तभी आईने के पीछे एक गुप्त सीढ़ी दिखी", "discovering a glowing secret staircase behind the mirror with magical light"),
+                ("विला के अंदर क्या है? Part 2 कमेंट करो!", "standing bravely at top of glowing secret staircase looking down, mysterious golden light"),
             ],
         },
         {
@@ -96,22 +83,14 @@ STORIES = {
             "desc": "Desert me akela puppy! #desert #puppy #mystery #ai",
             "pinned": "Piche kaun tha? Comment karo!",
             "scenes": [
-                ("रेगिस्तान के बीच ये पप्पी बिल्कुल अकेला था",
-                 "small brown-and-white puppy standing alone in vast golden desert under dramatic sunset, cinematic Pixar 3D, ultra detailed, sharp, vertical 9:16"),
-                ("पर रेत पर किसी के निशान थे",
-                 "cute puppy looking back at huge mysterious footprints in sand leading toward dark figure in distance, cinematic suspense Pixar 3D, ultra detailed, vertical 9:16"),
-                ("पप्पी ने पीछे मुड़कर देखा",
-                 "cute puppy turning around in desert, wind blowing sand, tense mood, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("दूर एक काली परछाई खड़ी थी",
-                 "cute puppy staring at tall dark silhouette standing far in desert haze, dramatic sunset backlight, Pixar 3D, ultra detailed, vertical 9:16"),
-                ("तभी आसमान में बिजली चमकी",
-                 "cute puppy looking up in fear as lightning splits dark storm clouds over desert, silhouette approaching, dramatic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("पप्पी भागने लगा",
-                 "cute puppy running fast across desert sand, dust trail, action cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("सामने रेत का तूफान आ रहा था",
-                 "cute puppy running as giant sandstorm wall approaches in background, epic action cinematic Pixar 3D, ultra detailed, vertical 9:16"),
-                ("क्या पप्पी बच पाएगा? Part 2 कमेंट करो",
-                 "cute puppy diving behind rock as sandstorm hits, dramatic action, cinematic Pixar 3D, ultra detailed, vertical 9:16"),
+                ("रेगिस्तान में ये पप्पी अकेला था...", "__HERO__"),
+                ("अचानक रेत पर बड़े-बड़े पंजों के निशान दिखे", "standing on golden desert sand looking down at huge mysterious footprints leading into distance"),
+                ("दूर एक अंधेरी परछाई खड़ी थी", "looking toward a tall dark silhouette standing far away in dusty desert sunset"),
+                ("पप्पी ने डरकर भागना शुरू किया", "running fast across desert sand with scared expression, dust flying behind"),
+                ("सामने एक बड़ा रेतीला तूफान आ रहा था", "stopping in shock looking at massive sandstorm wall approaching in background"),
+                ("पप्पी को रेत में एक चमकता दरवाज़ा दिखा", "noticing a small glowing magical door half-buried in desert sand, blue light"),
+                ("पप्पी ने दरवाज़ा खोला और अंदर कूद गया", "jumping through glowing magical doorway in desert sand as sandstorm hits behind"),
+                ("दरवाज़े के उस पार क्या था? Part 2 कमेंट करो!", "standing amazed in magical glowing cave world on other side of door, sparkling lights"),
             ],
         },
     ],
@@ -131,6 +110,24 @@ def ffprobe_duration(path):
         "format=duration", "-of", "default=nw=1:nk=1", str(path)
     ])
     return float(out)
+
+
+def find_hero():
+    for p in [Path("puppy_hero.jpg"), Path("assets/puppy_hero.jpg"), Path("puppy_hero.jpeg"), Path("puppy_hero.png")]:
+        if p.exists():
+            return p
+    return None
+
+
+def prepare_hero(dst):
+    hero = find_hero()
+    if hero:
+        img = Image.open(hero).convert("RGB")
+        img = ImageOps.fit(img, (1080, 1920), method=Image.Resampling.LANCZOS)
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.4, percent=70, threshold=2))
+        img.save(dst, "JPEG", quality=95)
+        return True
+    return False
 
 
 def fallback_image(path, text):
@@ -157,7 +154,7 @@ def download_image(prompt, path, seed):
                 if r.status_code == 200 and len(r.content) > 15000:
                     img = Image.open(io.BytesIO(r.content)).convert("RGB")
                     img = ImageOps.fit(img, (1080, 1920), method=Image.Resampling.LANCZOS)
-                    img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=80, threshold=2))
+                    img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=85, threshold=2))
                     img.save(path, "JPEG", quality=95)
                     return True
             except Exception as e:
@@ -180,7 +177,7 @@ def ass_time(sec):
     return f"{h}:{m:02d}:{s:05.2f}"
 
 
-def chunk_text(text, max_chars=22):
+def chunk_text(text, max_chars=20):
     words = text.split()
     chunks, cur = [], ""
     for w in words:
@@ -208,9 +205,9 @@ def make_ass(events, hook, hook_end, end_text, end_start, total, out_path):
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        "Style: Default,Noto Sans,46,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,1,2,90,90,340,1",
-        "Style: Hook,Noto Sans,70,&H0000FFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,5,2,8,60,60,200,1",
-        "Style: End,Noto Sans,54,&H0000FFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,5,2,2,60,60,420,1",
+        "Style: Default,Noto Sans Devanagari,52,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,5,2,2,70,70,360,1",
+        "Style: Hook,Noto Sans Devanagari,66,&H0000FFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,2,8,60,60,250,1",
+        "Style: End,Noto Sans Devanagari,50,&H0000FFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,5,2,8,60,60,250,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -232,6 +229,51 @@ def make_ass(events, hook, hook_end, end_text, end_start, total, out_path):
     Path(out_path).write_text("\n".join(lines), encoding="utf-8")
 
 
+def make_sfx(scene_starts, total, path):
+    sr = 44100
+    n = int(total * sr) + 1
+    buf = [0.0] * n
+    rng = random.Random(42)
+
+    for idx, st in enumerate(scene_starts):
+        start = int(st * sr)
+        dur = 0.38
+        m = int(dur * sr)
+        for k in range(m):
+            pos = start + k
+            if pos >= n:
+                break
+            t = k / sr
+            env = math.exp(-t * 8)
+            freq = 72 - 22 * t
+            boom = math.sin(2 * math.pi * freq * t) * env * (0.55 if idx == 0 else 0.30)
+            buf[pos] += boom
+
+        if idx > 0:
+            wdur = 0.20
+            wm = int(wdur * sr)
+            wstart = max(0, start - int(0.06 * sr))
+            for k in range(wm):
+                pos = wstart + k
+                if pos >= n:
+                    break
+                t = k / sr
+                env = math.sin(math.pi * t / wdur) ** 2
+                noise = rng.uniform(-1, 1) * 0.18 * env
+                buf[pos] += noise
+
+    with wave.open(str(path), "w") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for v in buf:
+            s = max(-1.0, min(1.0, v))
+            intv = int(s * 32767)
+            frames += struct.pack("<hh", intv, intv)
+        wf.writeframes(frames)
+
+
 def build_pipeline(pipeline, base_seed, out_dir):
     stories = STORIES[pipeline]
     story = stories[base_seed % len(stories)]
@@ -240,31 +282,43 @@ def build_pipeline(pipeline, base_seed, out_dir):
 
     scene_files = []
     caption_events = []
+    scene_starts = []
     current_time = 0.0
+
+    hero_ok = prepare_hero(work / "scene_0.jpg")
 
     for i, (caption, prompt) in enumerate(story["scenes"]):
         img_path = work / f"scene_{i}.jpg"
         audio_path = work / f"scene_{i}.mp3"
         video_path = work / f"scene_{i}.mp4"
 
-        scene_seed = base_seed + i * 37 + (100 if pipeline == "space" else 500)
-        download_image(prompt, img_path, scene_seed)
+        scene_starts.append(current_time)
+
+        if i == 0:
+            if not hero_ok:
+                full_prompt = f"{CHARACTER}, {prompt if prompt != '__HERO__' else 'sitting cute looking at camera'}, {STYLE}"
+                download_image(full_prompt, img_path, base_seed + 100)
+        else:
+            full_prompt = f"{CHARACTER}, {prompt}, {STYLE}"
+            scene_seed = base_seed + i * 37 + (100 if pipeline == "space" else 500)
+            download_image(full_prompt, img_path, scene_seed)
 
         asyncio.run(make_tts(caption, audio_path))
         tts_dur = ffprobe_duration(audio_path)
-        dur_total = round(tts_dur + 0.45, 2)
+        dur_total = round(tts_dur + 0.50, 2)
 
         if i % 2 == 0:
-            zexpr = f"1+0.16*on/(30*{dur_total})"
+            zexpr = f"1+0.18*on/(30*{dur_total})"
         else:
-            zexpr = f"1.16-0.16*on/(30*{dur_total})"
+            zexpr = f"1.18-0.18*on/(30*{dur_total})"
 
         vf = (
             "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,"
             f"zoompan=z='{zexpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1200x2120:fps=30,"
-            f"crop=1080:1920:x='60+25*sin(t*4.5+{i})':y='100+25*cos(t*3.8+{i})',"
-            "eq=contrast=1.08:saturation=1.18:brightness=0.01,"
-            "vignette=PI/5,format=yuv420p"
+            f"crop=1080:1920:x='60+22*sin(t*4.2+{i})':y='100+22*cos(t*3.6+{i})',"
+            "unsharp=5:5:0.6:5:5:0.0,"
+            "eq=contrast=1.07:saturation=1.14:brightness=0.01,"
+            "vignette=PI/5.5,format=yuv420p"
         )
 
         run([
@@ -273,20 +327,23 @@ def build_pipeline(pipeline, base_seed, out_dir):
             "-i", img_path.name,
             "-i", audio_path.name,
             "-filter_complex",
-            f"[0:v]{vf}[v];[1:a]adelay=150|150,apad=pad_dur=0.2,volume=1.05[a]",
+            f"[0:v]{vf}[v];[1:a]adelay=140|140,apad=pad_dur=0.25,volume=1.05[a]",
             "-map", "[v]", "-map", "[a]",
             "-t", f"{dur_total:.2f}",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
             "-r", "30",
             "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
             video_path.name,
         ], cwd=work)
 
-        chunks = chunk_text(caption, 22)
-        total_chars = sum(len(c) for c in chunks)
-        t = current_time
+        chunks = chunk_text(caption, 20)
+        total_chars = sum(len(c) for c in chunks) or 1
+        cap_start = current_time + 0.14
+        cap_end = current_time + dur_total - 0.10
+        span = max(0.4, cap_end - cap_start)
+        t = cap_start
         for c in chunks:
-            cd = dur_total * len(c) / max(1, total_chars)
+            cd = span * len(c) / total_chars
             caption_events.append((t, t + cd, "Default", c))
             t += cd
 
@@ -304,47 +361,49 @@ def build_pipeline(pipeline, base_seed, out_dir):
         "-i", "concat.txt", "-c", "copy", "combined.mp4"
     ], cwd=work)
 
-    total = current_time
+    total = round(current_time, 2)
     hook_end = min(2.2, total)
-    end_start = max(0, total - 1.8)
+    end_start = max(0.0, total - 1.9)
 
     ass_path = work / "captions.ass"
     make_ass(
         caption_events,
         story["hook"],
         hook_end,
-        "Part 2 के लिए Follow करो!",
+        "Part 2 के लिए Follow + Comment करो!",
         end_start,
         total,
         ass_path,
     )
 
-    T = f"{total:.2f}"
-    tfade = f"{max(0, total - 1.0):.2f}"
+    sfx_path = work / "sfx.wav"
+    make_sfx(scene_starts, total, sfx_path)
 
+    T = f"{total:.2f}"
+    tfade = f"{max(0.0, total - 0.9):.2f}"
     final_path = out_dir / f"{pipeline}_short_{base_seed}.mp4"
 
     run([
         "ffmpeg", "-y",
         "-i", "combined.mp4",
+        "-i", sfx_path.name,
         "-f", "lavfi", "-i", f"sine=frequency=55:duration={T}",
         "-f", "lavfi", "-i", f"sine=frequency=82.4:duration={T}",
         "-f", "lavfi", "-i", f"anoisesrc=color=brown:duration={T}",
-        "-f", "lavfi", "-i", "sine=frequency=48:duration=0.9,afade=t=out:st=0.1:d=0.8",
         "-filter_complex",
-        "[1:a][2:a]amix=inputs=2:normalize=0,lowpass=f=200,tremolo=f=1.5:d=0.35,volume=0.25[m1];"
-        "[3:a]lowpass=f=300,volume=0.08[m2];"
-        "[m1][m2]amix=inputs=2:normalize=0,afade=t=in:st=0:d=0.6,"
-        f"afade=t=out:st={tfade}:d=1[mus];"
-        "[4:a]volume=0.9[boom];"
-        "[mus][boom]amix=inputs=2:duration=longest:normalize=0[bgm];"
+        "[2:a][3:a]amix=inputs=2:normalize=0,lowpass=f=180,tremolo=f=1.2:d=0.3,volume=0.18[drone];"
+        "[4:a]lowpass=f=280,volume=0.05[air];"
+        "[drone][air]amix=inputs=2:normalize=0,"
+        f"afade=t=in:st=0:d=0.5,afade=t=out:st={tfade}:d=1[bgm];"
         "[0:a]volume=1.0[voice];"
-        "[voice][bgm]amix=inputs=2:duration=first:dropout_transition=0[aout];"
+        "[1:a]volume=0.75[sfx];"
+        "[voice][bgm][sfx]amix=inputs=3:duration=first:normalize=0[aout];"
         "[0:v]subtitles=captions.ass[vout]",
         "-map", "[vout]", "-map", "[aout]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k",
+        "-t", T,
         "-movflags", "+faststart",
         str(final_path.resolve()),
     ], cwd=work)
@@ -358,7 +417,7 @@ def build_pipeline(pipeline, base_seed, out_dir):
         "YOUTUBE SETTINGS: Audience = No, it's not made for kids | Comments = Allow\n",
         encoding="utf-8"
     )
-    print(f"Done: {final_path} ({current_time:.1f}s)")
+    print(f"Done: {final_path} ({total:.1f}s)")
 
 
 def main():
