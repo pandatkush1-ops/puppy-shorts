@@ -1,6 +1,54 @@
+name: Generate Puppy Short
 
-              - name: Install dependencies
+on:
+  workflow_dispatch:
+    inputs:
+      pipeline:
+        description: "Which pipeline to run?"
+        required: true
+        default: "space"
+        type: choice
+        options:
+          - space
+          - villa
+          - both
+      seed:
+        description: "Optional seed (blank = random)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-devanagari
           pip install --quiet edge-tts requests pillow
+
+      - name: Generate Shorts
+        env:
+          PIPELINE: ${{ inputs.pipeline }}
+          SEED: ${{ inputs.seed }}
+        run: python generate_short.py
+
+      - name: Upload finished Shorts
+        uses: actions/upload-artifact@v4
+        with:
+          name: puppy-shorts-run-${{ github.run_number }}
+          path: output/
+          retention-days: 7  
