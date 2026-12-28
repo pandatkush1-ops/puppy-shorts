@@ -165,10 +165,47 @@ def download_image(prompt, path, seed):
     return False
 
 
-async def make_tts(text, path):
-    communicate = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
-    await communicate.save(str(path))
+async def make_tts(text, path, retries=4):
+    """
+    Try generating speech with Edge-TTS.
+    Rotates between voices and retries with backoff if blocked/rate-limited.
+    Falls back to 1 second silence if all attempts fail so the pipeline does not crash.
+    """
+    voices_to_try = [
+        VOICE,
+        "hi-IN-SwaraNeural",
+        "en-IN-NeerjaNeural",
+    ]
 
+    for attempt in range(retries):
+        current_voice = voices_to_try[attempt % len(voices_to_try)]
+        print(f"TTS attempt {attempt + 1}/{retries} using voice: {current_voice}")
+
+        try:
+            communicate = edge_tts.Communicate(
+                text,
+                current_voice,
+                rate=RATE,
+                pitch=PITCH,
+                max_retries=2,
+                retry_delay=1.5,
+            )
+            await communicate.save(str(path))
+            print(f"TTS success: {path}")
+            return
+        except Exception as e:
+            print(f"TTS failed on attempt {attempt + 1}: {e}")
+            if attempt < retries - 1:
+                await asyncio.sleep(4 * (attempt + 1))
+
+    print("All TTS attempts failed. Generating silent fallback audio.")
+    subprocess.run([
+        "ffmpeg", "-y",
+        "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+        "-t", "1",
+        "-c:a", "aac",
+        str(path)
+    ], check=True)
 
 def ass_time(sec):
     h = int(sec // 3600)
