@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   generate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
 
     steps:
@@ -37,7 +37,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-devanagari
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-lohit-deva fonts-dejavu-core
           pip install --quiet edge-tts requests pillow
 
       - name: Generate Shorts
@@ -51,4 +51,4 @@ jobs:
         with:
           name: puppy-shorts-run-${{ github.run_number }}
           path: output/
-          retention-days: 7  
+          retention-days: 7
