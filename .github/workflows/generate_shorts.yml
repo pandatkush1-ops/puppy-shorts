@@ -8,10 +8,7 @@ on:
         required: true
         default: "space"
         type: choice
-        options:
-          - space
-          - villa
-          - both
+        options: [space, villa, both]
       seed:
         description: "Optional seed (blank = random)"
         required: false
@@ -22,32 +19,25 @@ permissions:
 
 jobs:
   generate:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-lohit-deva fonts-dejavu-core
-          pip install --quiet edge-tts requests pillow
-
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core
+          pip install --quiet "edge-tts==7.*" requests pillow numpy
       - name: Generate Shorts
         env:
           PIPELINE: ${{ inputs.pipeline }}
           SEED: ${{ inputs.seed }}
-        run: python generate_short.py
-
-      - name: Upload finished Shorts
-        uses: actions/upload-artifact@v4
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+        run: python studio.py
+      - uses: actions/upload-artifact@v4
         with:
           name: puppy-shorts-run-${{ github.run_number }}
           path: output/
